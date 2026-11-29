@@ -1,0 +1,414 @@
+# Machine-readable technology inventory.
+# Validated by `python scripts/pib.py run validate` (check id: inventory).
+# status: implemented = real config + validators | reference = documented pattern | planned = roadmap
+version: 1
+technologies:
+  # ------------------------------------------------------------------ apps
+  - id: reference-app
+    name: Reference application (Python, dependency-free)
+    category: applications
+    status: implemented
+    path: apps/reference-app
+    description: HTTP service with health/readiness, graceful shutdown drain, metrics; deployed by every stack.
+    validators: [ruff-lint, hadolint, pytest-unit, image-pinning, compose-policy, k8s-policy, helm-chart, k6-smoke]
+
+  # ------------------------------------------------------------------ web
+  - id: nginx
+    name: NGINX (unprivileged image)
+    category: web-servers
+    status: implemented
+    path: web-servers/nginx
+    description: Reverse proxy, TLS, security headers, rate limiting; validated via containerised nginx -t in CI.
+    validators: [image-pinning, compose-policy, k8s-policy]
+  - id: caddy
+    name: Caddy
+    category: web-servers
+    status: implemented
+    path: web-servers/caddy
+    description: Automatic HTTPS reverse proxy; Caddyfile validated + formatted with caddy fmt.
+    validators: [caddy-validate, caddy-fmt, image-pinning]
+  - id: apache
+    name: Apache HTTP Server
+    category: web-servers
+    status: implemented
+    path: web-servers/apache
+    description: vhost + reverse proxy configuration with security baseline.
+    validators: [compose-policy]
+  - id: traefik
+    name: Traefik
+    category: web-servers
+    status: reference
+    path: web-servers/traefik
+    description: Cloud-native ingress controller; static + dynamic config examples.
+    validators: [compose-policy]
+  - id: envoy
+    name: Envoy Proxy
+    category: web-servers
+    status: reference
+    path: web-servers/envoy
+    description: xDS-capable edge proxy configuration.
+    validators: [yaml-syntax]
+  - id: haproxy
+    name: HAProxy
+    category: web-servers
+    status: reference
+    path: web-servers/haproxy
+    description: TCP/HTTP load balancing configuration.
+    validators: [ini-syntax]
+  - id: iis
+    name: IIS (Windows)
+    category: web-servers
+    status: reference
+    path: web-servers/iis
+    description: Windows web server hardening guidance and web.config examples.
+    validators: [markdown-links]
+  - id: lighttpd
+    name: lighttpd
+    category: web-servers
+    status: reference
+    path: web-servers/lighttpd
+    description: Lightweight static/reverse-proxy configuration.
+    validators: [markdown-links]
+  - id: openresty
+    name: OpenResty
+    category: web-servers
+    status: reference
+    path: web-servers/openresty
+    description: nginx + LuaJIT application platform guidance.
+    validators: [markdown-links]
+
+  # ------------------------------------------------------------------ data
+  - id: postgresql
+    name: PostgreSQL
+    category: databases
+    status: implemented
+    path: databases/relational/postgresql
+    description: Hardened postgresql.conf, pg_hba.conf, role bootstrap SQL, backup/restore scripts.
+    validators: [ini-syntax, shellcheck, example-secrets]
+  - id: pgbouncer
+    name: PgBouncer
+    category: databases
+    status: implemented
+    path: databases/proxies/pgbouncer
+    description: Transaction pooling config + auth_function.sql for SCRAM-safe auth.
+    validators: [ini-syntax]
+  - id: mariadb
+    name: MariaDB
+    category: databases
+    status: implemented
+    path: databases/relational/mariadb
+    description: my.cnf with secure defaults; validated via mariadbd --help.
+    validators: [ini-syntax]
+  - id: mongodb
+    name: MongoDB
+    category: databases
+    status: implemented
+    path: databases/nosql/mongodb
+    description: mongod.conf with auth, TLS and journaling enabled.
+    validators: [yaml-syntax]
+  - id: redis
+    name: Redis
+    category: databases
+    status: implemented
+    path: databases/nosql/redis
+    description: redis.conf per environment + ACL file template.
+    validators: [ini-syntax, example-secrets]
+  - id: databases-other
+    name: Search / time-series / vector / other NoSQL databases
+    category: databases
+    status: reference
+    path: databases
+    description: Selection guidance for Elasticsearch, InfluxDB, Qdrant, Cassandra, etc.
+    validators: [markdown-links]
+
+  # ------------------------------------------------------------ observability
+  - id: prometheus
+    name: Prometheus
+    category: observability
+    status: implemented
+    path: observability/metrics/prometheus
+    description: Scrape config, multi-window multi-burn-rate SLO alerts, recording rules, promtool unit tests.
+    validators: [promtool-config, promtool-rules, promtool-test]
+  - id: alertmanager
+    name: Alertmanager
+    category: observability
+    status: implemented
+    path: observability/alerting/alertmanager
+    description: Severity routing, inhibition rules, business-hours windows, dead-man's switch.
+    validators: [amtool-config]
+  - id: grafana
+    name: Grafana
+    category: observability
+    status: implemented
+    path: observability/logs/grafana
+    description: Provisioned datasources (Prometheus/Loki/Tempo/Alertmanager), dashboard-as-code, hardened grafana.ini.
+    validators: [json-syntax, yaml-syntax]
+  - id: loki
+    name: Loki
+    category: observability
+    status: implemented
+    path: observability/logs/loki
+    description: Single-binary TSDB config with retention and ingestion limits.
+    validators: [yaml-syntax]
+  - id: alloy
+    name: Grafana Alloy
+    category: observability
+    status: implemented
+    path: observability/logs/alloy
+    description: Log collection (Docker/Kubernetes), metric scraping, remote-write pipeline.
+    validators: [markdown-links]
+  - id: blackbox-exporter
+    name: Prometheus Blackbox Exporter
+    category: observability
+    status: implemented
+    path: observability/logs/blackbox
+    description: HTTP/TCP/ICMP probe modules for synthetic monitoring.
+    validators: [yaml-syntax]
+  - id: opentelemetry
+    name: OpenTelemetry Collector
+    category: observability
+    status: implemented
+    path: observability/tracing/otel-collector
+    description: OTLP receiver with memory limiter, batch processor, Tempo/Prometheus/Loki exporters.
+    validators: [yaml-syntax]
+  - id: slo-definitions
+    name: SLO definitions (as code)
+    category: observability
+    status: implemented
+    path: observability/service-level-objectives
+    description: JSON-Schema-validated SLO specs with burn-rate alert mapping.
+    validators: [json-schema]
+  - id: runbooks
+    name: Operational runbooks
+    category: observability
+    status: implemented
+    path: observability/runbooks
+    description: Alert-linked runbooks for app availability, latency, infrastructure.
+    validators: [markdown-links]
+
+  # ------------------------------------------------------------------ infra
+  - id: docker
+    name: Docker / OCI containers
+    category: containers
+    status: implemented
+    path: containers
+    description: Hardened Dockerfiles, compose policy, image pinning, hadolint.
+    validators: [hadolint, compose-policy, image-pinning]
+  - id: kubernetes
+    name: Kubernetes manifests
+    category: kubernetes
+    status: implemented
+    path: kubernetes
+    description: Pod-security-hardened manifests validated against K8s 1.34/1.36 schemas.
+    validators: [kubeconform, k8s-policy]
+  - id: helm
+    name: Helm charts
+    category: kubernetes
+    status: implemented
+    path: kubernetes/helm
+    description: reference-app chart; lint --strict + template -> kubeconform -> policy per ci values.
+    validators: [helm-chart, k8s-policy]
+  - id: kustomize
+    name: Kustomize overlays
+    category: kubernetes
+    status: implemented
+    path: kubernetes/kustomize
+    description: development/staging overlays built and validated in CI.
+    validators: [kustomize-render]
+  - id: terraform
+    name: Terraform
+    category: iac
+    status: implemented
+    path: iac/terraform
+    description: Modular IaC with fmt/validate/test (mock providers) and TFLint AWS ruleset.
+    validators: [terraform, tflint]
+  - id: ansible
+    name: Ansible
+    category: iac
+    status: implemented
+    path: iac/ansible
+    description: Production-profile playbooks/roles for Linux+Windows baseline.
+    validators: [ansible-lint]
+  - id: packer
+    name: Packer
+    category: iac
+    status: implemented
+    path: iac/packer
+    description: Golden-image templates for VM baselines.
+    validators: [yaml-syntax, json-syntax]
+  - id: linux
+    name: Linux administration
+    category: systems
+    status: implemented
+    path: linux
+    description: systemd units, sysctl, SSH hardening, logrotate.
+    validators: [shellcheck, ini-syntax]
+  - id: windows
+    name: Windows administration
+    category: systems
+    status: implemented
+    path: windows
+    description: PowerShell hardening, GPO-equivalent registry policies, scheduled tasks.
+    validators: [powershell-parse, psscriptanalyzer]
+  - id: networking
+    name: Networking, DNS, TLS, firewalls
+    category: infrastructure
+    status: implemented
+    path: networking
+    description: nftables/iptables, unbound, certbot, TLS baselines.
+    validators: [ini-syntax, shellcheck]
+  - id: identity
+    name: Identity, authn/authz, secrets
+    category: security
+    status: implemented
+    path: identity
+    description: OIDC integration patterns, RBAC, secrets management (SOPS/ESO/Vault).
+    validators: [yaml-syntax, k8s-policy]
+  - id: security-scanning
+    name: Security scanning & supply chain
+    category: security
+    status: implemented
+    path: security
+    description: gitleaks, trivy config/vuln, checkov, SBOM + provenance workflows.
+    validators: [gitleaks, trivy-config, trivy-vuln, checkov]
+  - id: cicd
+    name: CI/CD and release engineering
+    category: devops
+    status: implemented
+    path: cicd
+    description: SHA-pinned GitHub Actions, deployment strategies, release automation.
+    validators: [actionlint, gha-policy]
+  - id: storage-backup
+    name: Storage, backup, DR
+    category: infrastructure
+    status: implemented
+    path: storage
+    description: restic backup/restore, RPO/RTO runbooks, snapshot policies.
+    validators: [shellcheck, example-secrets]
+  - id: messaging
+    name: Messaging / event streaming
+    category: data
+    status: implemented
+    path: messaging
+    description: RabbitMQ, NATS, Kafka hardened configs + patterns.
+    validators: [yaml-syntax, ini-syntax]
+  - id: api-infra
+    name: API infrastructure
+    category: applications
+    status: implemented
+    path: api
+    description: OpenAPI spec for reference app, gateway rate-limit patterns.
+    validators: [json-syntax, yaml-syntax]
+  - id: virtualization
+    name: Virtualization & homelab
+    category: infrastructure
+    status: implemented
+    path: virtualization
+    description: Proxmox VE, TrueNAS, homelab networking reference architecture.
+    validators: [yaml-syntax]
+  - id: aiml
+    name: AI/ML infrastructure
+    category: data
+    status: implemented
+    path: ai-ml
+    description: GPU node pools, model-serving manifests, vector pipeline guidance.
+    validators: [kubeconform, k8s-policy]
+  - id: email
+    name: Email & notifications
+    category: infrastructure
+    status: implemented
+    path: email
+    description: Postfix/DKIM/SPF/DMARC, transactional provider patterns, Alertmanager templates.
+    validators: [ini-syntax]
+  - id: automation
+    name: Automation & scripting
+    category: devops
+    status: implemented
+    path: automation
+    description: Python tooling (pibkit), shell helpers, scheduled-job patterns.
+    validators: [ruff-lint, shellcheck, pytest-unit]
+  - id: frontend
+    name: Frontend / edge delivery
+    category: applications
+    status: implemented
+    path: frontend
+    description: Static asset hosting, CDN cache rules, edge security headers.
+    validators: [yaml-syntax]
+  - id: edge-mdm
+    name: Edge, CDN, MDM
+    category: infrastructure
+    status: implemented
+    path: edge
+    description: CDN/WAF reference configs, MDM enrollment guidance.
+    validators: [yaml-syntax]
+  - id: governance
+    name: Governance & compliance
+    category: governance
+    status: implemented
+    path: governance
+    description: Branch protection, CODEOWNERS, policy-as-code, compliance mapping.
+    validators: [gha-policy, repo-hygiene]
+  - id: registries
+    name: Container registries
+    category: containers
+    status: implemented
+    path: registries
+    description: Harbor/Zot setup, image promotion, retention policies.
+    validators: [yaml-syntax, helm-chart]
+  - id: config-formats
+    name: Configuration formats
+    category: standards
+    status: implemented
+    path: config-formats
+    description: JSON Schema-validated app configs, SLO specs, positive/negative fixtures.
+    validators: [json-schema, json-syntax, yaml-syntax]
+  - id: docs
+    name: Documentation & ADRs
+    category: governance
+    status: implemented
+    path: docs
+    description: Architecture docs, ADRs, contribution docs.
+    validators: [markdown-links, markdownlint]
+
+  - id: object-storage
+    name: Object storage (S3-compatible)
+    category: infrastructure
+    status: implemented
+    path: stacks/object-storage-stack
+    description: "Garage S3 stack; bootstrap + restic s3 backup/restore verified."
+    validators: [compose-config, compose-policy, example-secrets]
+  - id: vpn
+    name: VPN (WireGuard)
+    category: infrastructure
+    status: implemented
+    path: networking/vpn
+    description: WireGuard server config template; keys generated on host.
+    validators: [example-secrets]
+  - id: cloud-init
+    name: Cloud-init VM provisioning
+    category: infrastructure
+    status: implemented
+    path: virtualization/cloud-init
+    description: cloud-config user-data/meta-data baselines for KVM/Proxmox.
+    validators: [yaml-syntax, example-secrets]
+  - id: gitlab-ci
+    name: GitLab CI pipelines
+    category: devops
+    status: implemented
+    path: cicd/gitlab-ci
+    description: GitLab CI template mirroring GH Actions gates.
+    validators: [yaml-syntax]
+
+  # ------------------------------------------------------------- planned
+  - id: windows-ad-hardening
+    name: Active Directory / Entra ID hardening
+    category: security
+    status: planned
+    path: identity
+    description: GPO baselines and Entra Conditional Access policies (roadmap).
+  - id: service-mesh
+    name: Service mesh (Istio/Linkerd)
+    category: kubernetes
+    status: planned
+    path: kubernetes
+    description: mTLS and traffic policy via service mesh (roadmap).
