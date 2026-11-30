@@ -1,0 +1,427 @@
+# ---------------------------------------------------------------------------
+# Test matrix: which validator applies to which files, in which stage.
+#
+#   python scripts/pib.py list            # show checks + matched target counts
+#   python scripts/pib.py run <stage...>  # execute
+#
+# Fields:
+#   id          unique check id (referenced by inventory/technologies.yaml)
+#   stage       lint | validate | security | docs | unit | integration | e2e | performance
+#   handler     function in scripts/pibkit/handlers.py
+#   tools       external tools required (missing => NOT RUN, never PASS)
+#   include     glob patterns (git-tracked + untracked-not-ignored files)
+#   exclude     glob patterns
+#   mode        batch (default) | each | once
+#   args        handler-specific arguments
+# ---------------------------------------------------------------------------
+defaults: &k8s_args
+  kubernetes_versions: ["1.34.0", "1.36.0"]
+
+helm_templates: &helm_templates "kubernetes/helm/charts/*/templates/**"
+
+checks:
+  # ===================================================================== lint
+  - id: yaml-syntax
+    stage: lint
+    description: Parse every YAML document (multi-doc aware)
+    handler: yaml_syntax
+    include: ["**/*.yml", "**/*.yaml"]
+    exclude: [*helm_templates]
+
+  - id: yamllint
+    stage: lint
+    description: YAML style/syntax rules (.yamllint.yaml)
+    handler: command
+    tools: [yamllint]
+    include: ["**/*.yml", "**/*.yaml"]
+    exclude: [*helm_templates]
+    args:
+      # no --strict: warnings (e.g. line-length on unbreakable URLs) are
+      # reported but non-blocking; syntax errors still fail the check.
+      command: ["{tool:yamllint}", "-c", ".yamllint.yaml", "{files}"]
+
+  - id: json-syntax
+    stage: lint
+    description: Parse JSON files (JSONC/JSON5 excluded)
+    handler: json_syntax
+    include: ["**/*.json"]
+
+  - id: toml-syntax
+    stage: lint
+    description: Parse TOML files with tomllib
+    handler: toml_syntax
+    include: ["**/*.toml"]
+
+  - id: xml-syntax
+    stage: lint
+    description: Parse XML files
+    handler: xml_syntax
+    include: ["**/*.xml"]
+
+  - id: ini-syntax
+    stage: lint
+    description: Parse INI files (strict duplicate detection)
+    handler: ini_syntax
+    include: ["**/*.ini"]
+
+  - id: shellcheck
+    stage: lint
+    description: ShellCheck static analysis (all severities)
+    handler: command
+    tools: [shellcheck]
+    include: ["**/*.sh", "**/*.bash"]
+    args:
+      command: ["{tool:shellcheck}", "--severity=style", "--external-sources", "{files}"]
+
+  - id: shfmt
+    stage: lint
+    description: Shell formatting (reads .editorconfig)
+    handler: command
+    tools: [shfmt]
+    include: ["**/*.sh", "**/*.bash"]
+    args:
+      command: ["{tool:shfmt}", "-d", "{files}"]
+
+  - id: ruff-lint
+    stage: lint
+    description: Python lint (pyproject.toml [tool.ruff])
+    handler: command
+    tools: [ruff]
+    include: ["**/*.py"]
+    args:
+      command: ["{tool:ruff}", "check", "--no-cache", "{files}"]
+
+  - id: ruff-format
+    stage: lint
+    description: Python formatting check
+    handler: command
+    tools: [ruff]
+    include: ["**/*.py"]
+    args:
+      command: ["{tool:ruff}", "format", "--check", "--no-cache", "{files}"]
+
+  - id: hadolint
+    stage: lint
+    description: Dockerfile best practices (.hadolint.yaml)
+    handler: command
+    tools: [hadolint]
+    include: ["**/Dockerfile", "**/Dockerfile.*", "**/*.Dockerfile"]
+    args:
+      command: ["{tool:hadolint}", "--config", ".hadolint.yaml", "{files}"]
+
+  - id: actionlint
+    stage: lint
+    description: GitHub Actions workflow lint (+ embedded shellcheck)
+    handler: command
+    tools: [actionlint]
+    include: [".github/workflows/*.yml", "cicd/github-actions/workflows/*.yml"]
+    args:
+      command: ["{tool:actionlint}", "-color=false", "{files}"]
+
+  - id: powershell-parse
+    stage: lint
+    description: PowerShell AST parse (syntax errors)
+    handler: powershell_parse
+    tools: [pwsh]
+    include: ["**/*.ps1", "**/*.psm1", "**/*.psd1"]
+
+  - id: psscriptanalyzer
+    stage: lint
+    description: PSScriptAnalyzer rules (PowerShell 7)
+    handler: psscriptanalyzer
+    tools: [pwsh]
+    include: ["**/*.ps1", "**/*.psm1"]
+    args:
+      settings: windows/powershell/PSScriptAnalyzerSettings.psd1
+
+  - id: ansible-lint
+    stage: lint
+    description: ansible-lint (production profile) on the Ansible tree
+    handler: command
+    tools: [ansible-lint]
+    mode: once
+    include: ["iac/ansible/**"]
+    args:
+      command: ["{tool:ansible-lint}", "-c", "iac/ansible/.ansible-lint", "iac/ansible"]
+
+  - id: tflint
+    stage: lint
+    description: TFLint (+ AWS ruleset) for every Terraform directory
+    handler: tflint
+    tools: [tflint]
+    include: ["iac/terraform/**/*.tf"]
+    args:
+      config: iac/terraform/.tflint.hcl
+
+  # ================================================================= validate
+  - id: inventory
+    stage: validate
+    description: Technology inventory schema + path/README/validator consistency
+    handler: inventory
+    mode: once
+    include: ["inventory/**"]
+
+  - id: json-schema
+    stage: validate
+    description: Validate data files against their JSON Schemas (incl. negative fixtures)
+    handler: jsonschema_map
+    mode: once
+    include: ["config-formats/schemas/**"]
+    args:
+      mappings:
+        - schema: config-formats/schemas/app-config.schema.json
+          include: ["config-formats/yaml/**/*.yaml", "config-formats/json/**/*.json", "config-formats/schemas/fixtures/app/**"]
+        - schema: config-formats/schemas/slo.schema.json
+          include: ["observability/service-level-objectives/slos/*.yaml", "config-formats/schemas/fixtures/slo/**"]
+
+  - id: kubeconform
+    stage: validate
+    description: Strict schema validation of raw Kubernetes manifests (K8s 1.34 + 1.36, CRDs via catalog)
+    handler: kubeconform_files
+    tools: [kubeconform]
+    include: ["kubernetes/**/*.yaml", "ai-ml/**/k8s/*.yaml", "security/**/k8s/*.yaml", "cicd/deployment-strategies/**/*.yaml"]
+    exclude: ["kubernetes/helm/**", "kubernetes/kustomize/**", "**/kustomization.yaml", "**/values*.yaml", "**/*.patch.yaml"]
+    args: *k8s_args
+
+  - id: k8s-policy
+    stage: validate
+    description: Pod security, resources, probes, pinning, inline-secret policy on raw manifests
+    handler: k8s_policy
+    include: ["kubernetes/**/*.yaml", "ai-ml/**/k8s/*.yaml", "security/**/k8s/*.yaml", "cicd/deployment-strategies/**/*.yaml"]
+    exclude: ["kubernetes/helm/**", "kubernetes/kustomize/**", "**/kustomization.yaml", "**/values*.yaml", "**/*.patch.yaml"]
+
+  - id: kustomize-render
+    stage: validate
+    description: kustomize build each overlay -> kubeconform -> policy
+    handler: kustomize_render
+    tools: [kustomize, kubeconform]
+    include: ["kubernetes/kustomize/**/kustomization.yaml"]
+    args: *k8s_args
+
+  - id: helm-chart
+    stage: validate
+    description: helm lint --strict + template (per ci/*-values.yaml) -> kubeconform -> policy
+    handler: helm_chart
+    tools: [helm, kubeconform]
+    include: ["kubernetes/helm/charts/*/Chart.yaml"]
+    args: *k8s_args
+
+  - id: compose-policy
+    stage: validate
+    description: Compose hardening policy (pinning, healthchecks, caps, limits, secrets, exposure)
+    handler: compose_policy
+    include: ["**/compose.yaml", "**/compose.*.yaml"]
+
+  - id: compose-config
+    stage: validate
+    description: docker compose config (canonical spec validation)
+    handler: compose_config
+    tools: [docker]
+    include: ["**/compose.yaml"]
+
+  - id: image-pinning
+    stage: validate
+    description: Container images pinned to explicit tags/digests (no latest)
+    handler: image_pinning
+    include: ["**/Dockerfile", "**/Dockerfile.*", "**/compose*.yaml", "kubernetes/**/*.yaml", "ai-ml/**/*.yaml"]
+    exclude: [*helm_templates]
+
+  - id: terraform
+    stage: validate
+    description: terraform fmt -check, init -backend=false, validate, test (mock providers)
+    handler: terraform
+    tools: [terraform]
+    include: ["iac/terraform/**/*.tf"]
+    args:
+      root: iac/terraform
+
+  - id: promtool-config
+    stage: validate
+    description: promtool check config (incl. referenced rule files)
+    handler: command
+    tools: [promtool]
+    mode: each
+    include: ["**/prometheus.yml"]
+    args:
+      command: ["{tool:promtool}", "check", "config", "--syntax-only", "{file}"]
+
+  - id: promtool-rules
+    stage: validate
+    description: promtool check rules (alerting + recording)
+    handler: command
+    tools: [promtool]
+    include: ["**/prometheus/rules/*.yml"]
+    args:
+      command: ["{tool:promtool}", "check", "rules", "{files}"]
+
+  - id: amtool-config
+    stage: validate
+    description: amtool check-config for Alertmanager
+    handler: command
+    tools: [amtool]
+    mode: each
+    include: ["**/alertmanager.yml"]
+    args:
+      command: ["{tool:amtool}", "check-config", "{file}"]
+
+  - id: caddy-validate
+    stage: validate
+    description: caddy validate (adapts Caddyfile and provisions modules)
+    handler: command
+    tools: [caddy]
+    mode: each
+    include: ["**/Caddyfile", "**/Caddyfile.*"]
+    args:
+      command: ["{tool:caddy}", "validate", "--adapter", "caddyfile", "--config", "{file}"]
+
+  - id: caddy-fmt
+    stage: lint
+    description: caddy fmt (canonical Caddyfile formatting)
+    handler: command
+    tools: [caddy]
+    mode: each
+    include: ["**/Caddyfile", "**/Caddyfile.*"]
+    args:
+      command: ["{tool:caddy}", "fmt", "{file}"]
+
+  # ================================================================= security
+  - id: gitleaks
+    stage: security
+    description: Secret scan of the working tree (.gitleaks.toml)
+    handler: command
+    tools: [gitleaks]
+    mode: once
+    args:
+      command: ["{tool:gitleaks}", "dir", ".", "--config", ".gitleaks.toml", "--redact", "--no-banner", "--exit-code", "1"]
+
+  - id: example-secrets
+    stage: security
+    description: Secret-like keys in example/template files must be placeholders
+    handler: example_secrets
+    include: ["**/.env.example", "**/*.env.example", "**/*.example", "**/*.tfvars.example"]
+
+  - id: gha-policy
+    stage: security
+    description: Workflows declare least-privilege permissions and SHA-pinned actions
+    handler: command
+    mode: once
+    tools: [pytest]
+    include: [".github/workflows/*.yml"]
+    args:
+      command: ["{tool:pytest}", "-q", "tests/security/test_workflow_policy.py"]
+
+  - id: trivy-config
+    stage: security
+    description: Trivy misconfiguration scan (Dockerfile, K8s, Helm, Terraform, CloudFormation)
+    handler: command
+    tools: [trivy]
+    mode: once
+    args:
+      timeout: 1200
+      command: ["{tool:trivy}", "config", "--quiet", "--config", "trivy.yaml", "."]
+
+  - id: trivy-vuln
+    stage: security
+    description: Trivy vulnerability scan of dependency lockfiles
+    handler: command
+    tools: [trivy]
+    mode: once
+    args:
+      timeout: 1200
+      command: ["{tool:trivy}", "fs", "--quiet", "--scanners", "vuln", "--severity", "HIGH,CRITICAL", "--exit-code", "1", "--skip-dirs", "node_modules,.venv,.tools", "."]
+
+  - id: checkov
+    stage: security
+    description: Checkov IaC scan (Terraform, K8s, Dockerfile, GitHub Actions)
+    handler: command
+    tools: [checkov]
+    mode: once
+    args:
+      timeout: 1800
+      command: ["{tool:checkov}", "--config-file", ".checkov.yaml"]
+
+  # ===================================================================== docs
+  - id: markdownlint
+    stage: docs
+    description: markdownlint-cli2 (.markdownlint-cli2.jsonc)
+    handler: command
+    tools: [markdownlint-cli2]
+    include: ["**/*.md"]
+    mode: once
+    args:
+      command: ["{tool:markdownlint-cli2}"]
+
+  - id: markdown-links
+    stage: docs
+    description: Relative Markdown links resolve to existing files
+    handler: markdown_links
+    include: ["**/*.md"]
+
+  - id: repo-hygiene
+    stage: docs
+    description: No empty/placeholder files, naming, duplicates, LF endings, READMEs per category/technology
+    handler: repo_hygiene
+    mode: once
+    args:
+      readme_depth: 2
+      max_file_kb: 512
+      dup_min_bytes: 200
+      readme_exempt: ["scripts/pibkit", "tests/fixtures", "reports/generated"]
+      allow_duplicates:
+        - "^tests/fixtures/"
+        - "__init__\\.py$"
+        - "package-lock\\.json$"
+        - "^iac/terraform/.*/(versions|backend)\\.tf$"
+        - "\\.terraform\\.lock\\.hcl$"
+
+  # ===================================================================== unit
+  - id: pytest-unit
+    stage: unit
+    description: Unit tests (validation framework, policies, scripts, reference app)
+    handler: pytest_suite
+    tools: [pytest]
+    mode: once
+    args:
+      paths: ["tests/unit", "apps/reference-app/tests"]
+
+  - id: promtool-test
+    stage: unit
+    description: Prometheus alert/recording rule unit tests
+    handler: command
+    tools: [promtool]
+    include: ["**/prometheus/tests/*.test.yml"]
+    args:
+      command: ["{tool:promtool}", "test", "rules", "{files}"]
+
+  # ============================================================== integration
+  - id: pytest-integration
+    stage: integration
+    description: Integration tests (local processes; Docker-backed tests skip -> reported NOT RUN)
+    handler: pytest_suite
+    tools: [pytest]
+    mode: once
+    args:
+      paths: ["tests/integration"]
+      timeout: 2400
+
+  # ====================================================================== e2e
+  - id: pytest-e2e
+    stage: e2e
+    description: End-to-end reference stacks via docker compose (requires Docker)
+    handler: pytest_suite
+    tools: [pytest]
+    mode: once
+    args:
+      paths: ["tests/e2e"]
+      timeout: 2400
+
+  # ============================================================== performance
+  - id: k6-smoke
+    stage: performance
+    description: k6 smoke + baseline load against a LOCAL reference app (safety-capped)
+    handler: pytest_suite
+    tools: [pytest, k6]
+    mode: once
+    args:
+      paths: ["tests/performance"]
+      timeout: 900
