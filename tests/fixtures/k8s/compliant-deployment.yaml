@@ -1,0 +1,29 @@
+# Fixture: satisfies every rule in scripts/pibkit/policies.py
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compliant
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: compliant}
+  template:
+    metadata:
+      labels: {app: compliant}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: registry.example.com/app:1.2.3
+          readinessProbe: {httpGet: {path: /readyz, port: 8080}}
+          livenessProbe: {httpGet: {path: /healthz, port: 8080}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}

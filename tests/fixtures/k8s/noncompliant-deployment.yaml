@@ -1,0 +1,24 @@
+# Fixture: intentionally violates policies (negative test). Never deploy.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: noncompliant
+spec:
+  selector:
+    matchLabels: {app: bad}
+  template:
+    metadata:
+      labels: {app: bad}
+    spec:
+      hostNetwork: true
+      volumes:
+        - name: root
+          hostPath: {path: /}
+      containers:
+        - name: app
+          image: nginx:latest
+          env:
+            - name: DB_PASSWORD
+              value: hunter2-real-looking
+          securityContext:
+            privileged: true

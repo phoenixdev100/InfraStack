@@ -1,0 +1,9 @@
+version: "3.8"
+services:
+  db:
+    image: postgres:latest
+    privileged: true
+    network_mode: host
+    environment:
+      POSTGRES_PASSWORD: supersecretvalue
+    ports: ["5432:5432"]

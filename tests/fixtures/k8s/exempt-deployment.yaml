@@ -1,0 +1,30 @@
+# Fixture: a documented exemption suppresses only the named rule.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: exempt
+  annotations:
+    policy.blueprint.example.com/exempt: read-only-rootfs
+    policy.blueprint.example.com/exempt-reason: "legacy app writes to /var/cache; tracked in ADR-0000"
+spec:
+  selector:
+    matchLabels: {app: exempt}
+  template:
+    metadata:
+      labels: {app: exempt}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: registry.example.com/app:1.2.3
+          readinessProbe: {tcpSocket: {port: 8080}}
+          livenessProbe: {tcpSocket: {port: 8080}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
