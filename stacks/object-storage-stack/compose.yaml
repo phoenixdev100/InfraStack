@@ -1,0 +1,42 @@
+name: pib-object-storage
+
+# S3-compatible object storage (Garage v2) for backups, artifacts, media.
+# Single-node dev/test topology; for production run Garage in a 3+ node
+# cluster layout (see https://garagehq.deuxfleurs.fr/) or use managed S3.
+# Setup: cp garage.toml.example garage.toml  (fill CHANGE_ME secrets)
+#        cp .env.example .env               (S3 creds + ports)
+#        ./bootstrap.sh                     (layout + bucket + key)
+
+services:
+  garage:
+    image: dxflrs/garage:v2.0.0
+    # Image default Cmd is `/garage server`; config read from /etc/garage.toml.
+    volumes:
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+      - ./garage.toml:/etc/garage.toml:ro
+    ports:
+      - "127.0.0.1:${GARAGE_S3_PORT:-3900}:3900"     # S3 API
+      - "127.0.0.1:${GARAGE_ADMIN_PORT:-3903}:3903"  # admin API
+      # 3901 RPC and 3902 metrics stay internal-only (not published).
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+    networks: [backend]
+
+networks:
+  backend:
+
+volumes:
+  garage-meta:
+  garage-data:

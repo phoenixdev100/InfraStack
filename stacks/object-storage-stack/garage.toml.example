@@ -1,0 +1,25 @@
+# Garage single-node S3-compatible object storage (garage >= v2.0).
+# Secrets come from .env (copy .env.example): RPC_SECRET, ADMIN_TOKEN.
+# Layout: RPC 3901 (node-to-node, keep off the internet), S3 API 3900,
+# admin API 3903, metrics 3902. Only 3900/3903 are published, loopback-only.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "garage:3901"
+rpc_secret = "CHANGE_ME_64_hex_chars"
+
+[s3_api]
+  s3_region = "garage"
+  api_bind_addr = "[::]:3900"
+  root_domain = ".s3.garage.localhost"
+
+[admin]
+  api_bind_addr = "[::]:3903"
+  admin_token = "CHANGE_ME_admin_token"
+
+[metrics]
+  api_bind_addr = "[::]:3902"
+  auth_token = "CHANGE_ME_metrics_token"
