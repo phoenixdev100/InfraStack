@@ -1,0 +1,67 @@
+# Production/staging virtual host for the reference app.
+# Rendered by the official image entrypoint (envsubst) into conf.d/reference-app.conf.
+# Required env: NGINX_SERVER_NAME, NGINX_UPSTREAM (host:port)
+
+upstream reference_app {
+    zone reference_app 64k;
+    # Passive health checks (OSS). Active checks require NGINX Plus or an external checker.
+    server ${NGINX_UPSTREAM} max_fails=3 fail_timeout=10s;
+    keepalive 32;
+}
+
+# Plain HTTP: ACME HTTP-01 challenges + redirect everything else to HTTPS.
+server {
+    listen 8080 default_server;
+    listen [::]:8080 default_server;
+    server_name _;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/acme;
+    }
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 8443 ssl default_server;
+    listen [::]:8443 ssl default_server;
+    http2 on;
+    server_name ${NGINX_SERVER_NAME};
+
+    ssl_certificate     /etc/nginx/tls/tls.crt;
+    ssl_certificate_key /etc/nginx/tls/tls.key;
+    include /etc/nginx/snippets/tls.conf;
+    include /etc/nginx/snippets/security-headers.conf;
+
+    limit_req  zone=per_ip burst=40 nodelay;
+    limit_conn conn_per_ip 50;
+
+    # Liveness of NGINX itself (does not touch the upstream).
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Application metrics are scraped directly on the internal network, never via the edge.
+    location = /metrics {
+        return 404;
+    }
+
+    # nginx-prometheus-exporter source; reachable only from loopback/internal networks.
+    location = /stub_status {
+        stub_status;
+        access_log off;
+        allow 127.0.0.1;
+        allow 10.0.0.0/8;
+        allow 172.16.0.0/12;
+        allow 192.168.0.0/16;
+        deny all;
+    }
+
+    location / {
+        include /etc/nginx/snippets/proxy.conf;
+        proxy_pass http://reference_app;
+    }
+}
