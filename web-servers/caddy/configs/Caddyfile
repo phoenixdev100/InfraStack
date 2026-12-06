@@ -1,0 +1,72 @@
+# Caddy v2 - production-oriented reverse proxy for the reference app.
+# Automatic HTTPS (ACME) is on by default for public hostnames.
+# Validate: caddy validate --adapter caddyfile --config Caddyfile
+#
+# Environment (with safe defaults so validation works offline):
+#   PUBLIC_HOSTNAME  site address          (default app.example.com)
+#   ACME_EMAIL       ACME account contact  (default ops@example.com)
+#   APP_UPSTREAM     upstream host:port    (default app:8080)
+{
+	email {$ACME_EMAIL:ops@example.com}
+	admin localhost:2019
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 2m
+		}
+		max_header_size 32KiB
+	}
+	log {
+		output stdout
+		format json
+		level INFO
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+		-Server
+	}
+}
+
+{$PUBLIC_HOSTNAME:app.example.com} {
+	import security_headers
+	encode zstd gzip
+
+	request_body {
+		max_size 10MB
+	}
+
+	# Never expose application metrics at the edge.
+	respond /metrics 404
+
+	reverse_proxy {$APP_UPSTREAM:app:8080} {
+		# Active health checks (supported in Caddy OSS)
+		health_uri /healthz
+		health_interval 10s
+		health_timeout 2s
+		health_status 2xx
+		# Passive health checks
+		fail_duration 30s
+		max_fails 3
+		lb_try_duration 5s
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 30s
+			keepalive 90s
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
