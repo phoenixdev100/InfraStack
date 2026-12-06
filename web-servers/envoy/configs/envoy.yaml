@@ -1,0 +1,122 @@
+# Envoy (v3 API) static config: TLS edge proxy for the reference app with
+# active health checks, circuit breakers, bounded retries and timeouts.
+# Validate: envoy --mode validate -c envoy.yaml  (Docker integration test)
+admin:
+  address:
+    socket_address: {address: 127.0.0.1, port_value: 9901}   # never expose the admin API
+
+static_resources:
+  listeners:
+    - name: https
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 8443}
+      per_connection_buffer_limit_bytes: 32768
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                alpn_protocols: ["h2", "http/1.1"]
+                tls_params:
+                  tls_minimum_protocol_version: TLSv1_2
+                tls_certificates:
+                  - certificate_chain: {filename: /etc/envoy/tls/tls.crt}
+                    private_key: {filename: /etc/envoy/tls/tls.key}
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress_https
+                use_remote_address: true
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: UNESCAPE_AND_REDIRECT
+                request_timeout: 30s
+                request_headers_timeout: 10s
+                stream_idle_timeout: 300s
+                common_http_protocol_options:
+                  idle_timeout: 3600s
+                  headers_with_underscores_action: REJECT_REQUEST
+                http2_protocol_options:
+                  max_concurrent_streams: 100
+                  initial_stream_window_size: 65536
+                  initial_connection_window_size: 1048576
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        json_format:
+                          time: "%START_TIME%"
+                          method: "%REQ(:METHOD)%"
+                          path: "%REQ(X-ENVOY-ORIGINAL-PATH?:PATH)%"
+                          status: "%RESPONSE_CODE%"
+                          duration_ms: "%DURATION%"
+                          upstream: "%UPSTREAM_HOST%"
+                          request_id: "%REQ(X-REQUEST-ID)%"
+                route_config:
+                  name: local_route
+                  response_headers_to_add:
+                    - header: {key: Strict-Transport-Security, value: "max-age=63072000; includeSubDomains"}
+                    - header: {key: X-Content-Type-Options, value: nosniff}
+                    - header: {key: X-Frame-Options, value: DENY}
+                  virtual_hosts:
+                    - name: reference_app
+                      domains: ["app.example.com", "app.example.com:*"]
+                      routes:
+                        - match: {path: /metrics}
+                          direct_response: {status: 404}
+                        - match: {prefix: /}
+                          route:
+                            cluster: reference_app
+                            timeout: 30s
+                            retry_policy:
+                              retry_on: "connect-failure,refused-stream,unavailable,cancelled,reset"
+                              num_retries: 2
+                              per_try_timeout: 10s
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: reference_app
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      connect_timeout: 5s
+      lb_policy: LEAST_REQUEST
+      per_connection_buffer_limit_bytes: 32768
+      circuit_breakers:
+        thresholds:
+          - priority: DEFAULT
+            max_connections: 1024
+            max_pending_requests: 1024
+            max_requests: 1024
+            max_retries: 3
+      outlier_detection:
+        consecutive_5xx: 5
+        interval: 10s
+        base_ejection_time: 30s
+        max_ejection_percent: 50
+      health_checks:
+        - timeout: 2s
+          interval: 10s
+          unhealthy_threshold: 3
+          healthy_threshold: 2
+          http_health_check: {path: /readyz}
+      load_assignment:
+        cluster_name: reference_app
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: app, port_value: 8080}
+
+overload_manager:
+  refresh_interval: 0.25s
+  resource_monitors:
+    - name: envoy.resource_monitors.global_downstream_max_connections
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.resource_monitors.downstream_connections.v3.DownstreamConnectionsConfig
+        max_active_downstream_connections: 50000
