@@ -1,0 +1,14 @@
+# Caddy development config: plain HTTP on :8080, no ACME. DEVELOPMENT ONLY.
+# Validate: caddy validate --adapter caddyfile --config Caddyfile.dev
+{
+	auto_https off
+	admin off
+}
+
+:8080 {
+	reverse_proxy {$APP_UPSTREAM:app:8080}
+	log {
+		output stdout
+		format console
+	}
+}
