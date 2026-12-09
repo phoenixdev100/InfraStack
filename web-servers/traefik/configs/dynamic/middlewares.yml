@@ -1,0 +1,44 @@
+# Traefik dynamic configuration: reusable middlewares + reference-app router.
+http:
+  middlewares:
+    security-headers:
+      headers:
+        stsSeconds: 63072000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: strict-origin-when-cross-origin
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+        contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'"
+    rate-limit:
+      rateLimit:
+        average: 20
+        burst: 40
+    body-limit:
+      buffering:
+        maxRequestBodyBytes: 10485760
+
+  routers:
+    reference-app:
+      rule: Host(`app.example.com`)
+      entryPoints: [websecure]
+      service: reference-app
+      middlewares: [security-headers, rate-limit, body-limit]
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    reference-app:
+      loadBalancer:
+        servers:
+          - url: http://app:8080
+        healthCheck:
+          path: /readyz
+          interval: 10s
+          timeout: 2s
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
