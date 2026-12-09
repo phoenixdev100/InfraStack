@@ -1,0 +1,61 @@
+# Traefik v3 static configuration (entrypoints, providers, observability).
+# Dynamic routing lives in dynamic/*.yml (file provider) or Docker/K8s labels/CRDs.
+# Docs: https://doc.traefik.io/traefik/reference/static-configuration/file/
+global:
+  checkNewVersion: false
+  sendAnonymousUsage: false
+
+entryPoints:
+  web:
+    address: ":8080"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":8443"
+    http:
+      tls:
+        certResolver: letsencrypt
+    transport:
+      respondingTimeouts:
+        readTimeout: 30s
+        writeTimeout: 60s
+        idleTimeout: 120s
+  metrics:
+    address: "127.0.0.1:8082"
+
+providers:
+  file:
+    directory: /etc/traefik/dynamic
+    watch: true
+  docker:
+    exposedByDefault: false          # only containers with traefik.enable=true are routed
+    network: edge
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: ops@example.com
+      storage: /data/acme.json       # must be mode 600; contains private keys
+      httpChallenge:
+        entryPoint: web
+
+api:
+  dashboard: true
+  insecure: false                    # dashboard only via an authenticated router
+
+metrics:
+  prometheus:
+    entryPoint: metrics
+
+accessLog:
+  format: json
+  fields:
+    headers:
+      defaultMode: drop              # do not log headers (cookies, auth) by default
+
+log:
+  level: INFO
+  format: json
