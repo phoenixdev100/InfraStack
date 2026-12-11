@@ -1,0 +1,22 @@
+# OWASP CRS baseline - paranoia level 2, managed rules example.
+# Adapt field names to your WAF provider.
+waf:
+  managed_rules:
+    - name: AWSManagedRulesCommonRuleSet
+      override_action: none
+      rule_action_overrides:
+        - name: SizeRestrictions_BODY
+          action: count          # tune: large API payloads
+        - name: CrossSiteScripting_BODY
+          action: count          # tune: rich-text fields
+    - name: AWSManagedRulesKnownBadInputsRuleSet
+      override_action: none
+    - name: AWSManagedRulesSQLiRuleSet
+      override_action: none
+  rate_based:
+    limit: 2000
+    aggregate_key: IP
+    action: BLOCK
+  logging:
+    destination: s3://pib-waf-logs/
+    redacted_fields: [authorization, cookie]
