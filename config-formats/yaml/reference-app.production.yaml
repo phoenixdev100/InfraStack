@@ -1,0 +1,17 @@
+service: reference-app
+environment: production
+listen:
+  host: 0.0.0.0
+  port: 8080
+database:
+  url: postgres://app:${DB_PASSWORD}@postgres.internal:5432/app
+  pool_size: 25
+  ssl_mode: verify-full
+cache:
+  url: rediss://redis.internal:6379/0
+  default_ttl_seconds: 300
+features:
+  health_endpoints: true
+  metrics: true
+  request_logging: true
+shutdown_drain_seconds: 15
