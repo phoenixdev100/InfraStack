@@ -1,0 +1,19 @@
+{
+  "service": "reference-app",
+  "environment": "development",
+  "listen": { "host": "0.0.0.0", "port": 8080 },
+  "database": {
+    "url": "postgres://app:CHANGE_ME@postgres:5432/app",
+    "pool_size": 10,
+    "ssl_mode": "disable"
+  },
+  "cache": {
+    "url": "redis://redis:6379/0",
+    "default_ttl_seconds": 60
+  },
+  "features": {
+    "health_endpoints": true,
+    "metrics": true
+  },
+  "shutdown_drain_seconds": 5
+}

@@ -1,0 +1,16 @@
+service: reference-app
+environment: staging
+listen:
+  host: 0.0.0.0
+  port: 8080
+database:
+  url: postgres://app:CHANGE_ME@postgres:5432/app
+  pool_size: 15
+  ssl_mode: require
+cache:
+  url: redis://redis:6379/0
+  default_ttl_seconds: 120
+features:
+  health_endpoints: true
+  metrics: true
+shutdown_drain_seconds: 10
