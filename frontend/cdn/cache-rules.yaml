@@ -1,0 +1,33 @@
+# CDN cache rules - provider-agnostic examples.
+# Hashed static assets: long immutable cache.
+rules:
+  - name: hashed-assets
+    path: "/assets/*"
+    cache:
+      ttl: 31536000
+      stale_while_revalidate: 86400
+    headers:
+      Cache-Control: "public, max-age=31536000, immutable"
+
+  - name: fonts-images
+    path: "/static/*"
+    cache:
+      ttl: 604800
+      stale_if_error: 86400
+    headers:
+      Cache-Control: "public, max-age=604800"
+
+  - name: html-shell
+    path: "/*.html"
+    cache:
+      ttl: 0
+    headers:
+      Cache-Control: "no-cache, must-revalidate"
+
+  - name: api-bypass
+    path: "/api/*"
+    cache:
+      ttl: 0
+    headers:
+      Cache-Control: "private, no-store"
+    bypass: true
