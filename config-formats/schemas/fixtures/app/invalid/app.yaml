@@ -1,0 +1,5 @@
+service: Fixture_App          # uppercase/underscore violates pattern
+listen:
+  host: 127.0.0.1
+  port: 70000                 # out of range
+unknown_key: true             # additionalProperties: false

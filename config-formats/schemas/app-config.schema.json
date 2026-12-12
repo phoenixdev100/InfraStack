@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pib.local/schemas/app-config.schema.json",
+  "title": "Application configuration (reference-app)",
+  "description": "Schema for config-formats/yaml|json app configuration files.",
+  "type": "object",
+  "required": ["service", "listen"],
+  "additionalProperties": false,
+  "properties": {
+    "service": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+    "environment": {"enum": ["development", "staging", "production"]},
+    "listen": {
+      "type": "object",
+      "required": ["host", "port"],
+      "additionalProperties": false,
+      "properties": {
+        "host": {"type": "string"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string", "pattern": "^(postgres|postgresql)://"},
+        "pool_size": {"type": "integer", "minimum": 1, "maximum": 500},
+        "ssl_mode": {"enum": ["disable", "prefer", "require", "verify-ca", "verify-full"]}
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string"},
+        "default_ttl_seconds": {"type": "integer", "minimum": 0}
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": {"type": "boolean"}
+    },
+    "shutdown_drain_seconds": {"type": "number", "minimum": 0, "maximum": 300}
+  }
+}

@@ -1,0 +1,7 @@
+service: fixture-app
+environment: staging
+listen:
+  host: 127.0.0.1
+  port: 9000
+features:
+  metrics: false

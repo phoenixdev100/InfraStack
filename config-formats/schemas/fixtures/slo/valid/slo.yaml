@@ -1,0 +1,9 @@
+apiVersion: slo/v1
+kind: ServiceLevelObjective
+metadata:
+  name: fixture-slo
+spec:
+  objective: 0.99
+  sli:
+    metric: http_requests_total
+    window: 30d

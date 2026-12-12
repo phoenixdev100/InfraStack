@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pib.local/schemas/slo.schema.json",
+  "title": "ServiceLevelObjective",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "properties": {
+    "apiVersion": {"const": "slo/v1"},
+    "kind": {"const": "ServiceLevelObjective"},
+    "metadata": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+        "service": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "spec": {
+      "type": "object",
+      "required": ["objective", "sli"],
+      "properties": {
+        "description": {"type": "string"},
+        "objective": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "sli": {
+          "type": "object",
+          "required": ["metric", "window"],
+          "properties": {
+            "metric": {"type": "string"},
+            "good_events": {"type": "string"},
+            "total_events": {"type": "string"},
+            "window": {"type": "string", "pattern": "^[0-9]+[smhd]$"}
+          },
+          "additionalProperties": false
+        },
+        "error_budget": {"type": "object"},
+        "runbook": {"type": "string"}
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
