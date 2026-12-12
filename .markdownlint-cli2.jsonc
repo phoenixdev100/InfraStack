@@ -9,5 +9,5 @@
     "MD060": false           // table column alignment is cosmetic
   },
   "globs": ["**/*.md"],
-  "ignores": ["node_modules/**", ".venv/**", ".tools/**", "reports/generated/**", "**/.terraform/**", "**/CHANGELOG.md"]
+  "ignores": ["node_modules/**", ".venv/**", ".tools/**", "reports/generated/**", "**/.terraform/**", "**/CHANGELOG.md", "commits.md"]
 }
