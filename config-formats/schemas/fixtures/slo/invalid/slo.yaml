@@ -1,0 +1,8 @@
+apiVersion: slo/v1
+kind: ServiceLevelObjective
+metadata:
+  name: Fixture-SLO            # uppercase violates pattern
+spec:
+  objective: 1.5               # must be < 1
+  sli:
+    metric: http_requests_total
