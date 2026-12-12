@@ -11,6 +11,10 @@
     "lint:md": "markdownlint-cli2"
   },
   "devDependencies": {
-    "markdownlint-cli2": "0.24.0"
+    "markdownlint-cli2": "^0.24.2"
+  },
+  "overrides": {
+    "re2js": "^2.11.0",
+    "katex": "^0.19.1"
   }
 }

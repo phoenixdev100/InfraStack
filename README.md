@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD033 -->
 <div align="center">
 
 # InfraStack
@@ -10,6 +11,7 @@ infrastructure configurations, validated by an automated test matrix.
 [![InfraStack](https://img.shields.io/badge/project-InfraStack-blue)](https://github.com/phoenixdev100/InfraStack)
 
 </div>
+<!-- markdownlint-enable MD033 -->
 
 > **Naming:** **InfraStack** is the public project name. **PIB**
 > (Production Infrastructure Blueprint) remains the internal CLI/framework
