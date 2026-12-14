@@ -1,0 +1,144 @@
+# Reference application Deployment.
+# Image is built from apps/reference-app/Dockerfile; tag is pinned explicitly
+# (digest pinning happens at promotion time via the release pipeline).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reference-app
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: reference-app
+    app.kubernetes.io/part-of: reference-platform
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reference-app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reference-app
+        app.kubernetes.io/part-of: reference-platform
+      annotations:
+        # Prometheus PodMonitor/ServiceMonitor discovery if enabled in-cluster.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: reference-app
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: reference-app
+          image: registry.example.com/pib/reference-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: APP_ENVIRONMENT
+              value: development
+            - name: APP_CONFIG_FILE
+              value: /etc/reference-app/config.yaml
+          envFrom:
+            - configMapRef:
+                name: reference-app-config
+            - secretRef:
+                name: reference-app-secrets   # created out-of-band (ESO/SOPS)
+                optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 15
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/reference-app
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: config
+          configMap:
+            name: reference-app-config
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reference-app-config
+  namespace: apps
+data:
+  config.yaml: |
+    service: reference-app
+    environment: development
+    listen:
+      host: 0.0.0.0
+      port: 8080
+    features:
+      health_endpoints: true
+      metrics: true
+    shutdown_drain_seconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reference-app
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: reference-app
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: reference-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
