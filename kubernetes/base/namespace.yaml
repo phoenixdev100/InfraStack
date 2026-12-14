@@ -1,0 +1,19 @@
+# Base Kubernetes manifests for the reference platform.
+# Every workload here must pass `python scripts/pib.py run validate`
+# (kubeconform strict on K8s 1.34.0 and 1.36.0, plus the security policy engine).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reference-app
+  namespace: apps
+  # No automount: pods opt in explicitly via spec.automountServiceAccountToken.
+automountServiceAccountToken: false

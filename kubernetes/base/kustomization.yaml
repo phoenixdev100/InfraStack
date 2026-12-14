@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Base resources for the reference platform.
+# Per-environment overlays live in ../kustomize/<env>/.
+resources:
+  - namespace.yaml
+  - reference-app.yaml
+  - postgres.yaml
+  - redis.yaml
+  - network-policies.yaml
+  - ingress.yaml
+  - pod-disruption-budget.yaml
