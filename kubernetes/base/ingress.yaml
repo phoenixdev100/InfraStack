@@ -1,0 +1,30 @@
+# Ingress for the reference app. TLS is terminated at the ingress controller
+# (cert-manager issues certificates in real clusters; see identity/ and
+# web-servers/nginx for the edge alternative).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reference-app
+  namespace: apps
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["app.example.com"]
+      secretName: reference-app-tls
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: reference-app
+                port:
+                  name: http
