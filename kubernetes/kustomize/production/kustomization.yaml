@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: apps
+
+resources:
+  - ../../base
+
+# Production-only add-ons: HPA + topology spread, nightly pg_dump CronJob.
+components:
+  - ../../components/scaling-ha
+  - ../../components/postgres-backup
+
+# Per-environment patches: replicas + image tag. Secrets are NEVER patched
+# in - they are injected by External Secrets/SOPS at deploy time.
+images:
+  - name: registry.example.com/pib/reference-app
+    newTag: "1.0.0-production"
+
+patches:
+  - target:
+      kind: Deployment
+      name: reference-app
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: reference-app
+      spec:
+        replicas: 3
