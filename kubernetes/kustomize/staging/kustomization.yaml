@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: apps
+
+resources:
+  - ../../base
+
+# Per-environment patches: replicas + image tag. Secrets are NEVER patched
+# in - they are injected by External Secrets/SOPS at deploy time.
+images:
+  - name: registry.example.com/pib/reference-app
+    newTag: "1.0.0-staging"
+
+patches:
+  - target:
+      kind: Deployment
+      name: reference-app
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: reference-app
+      spec:
+        replicas: 2
