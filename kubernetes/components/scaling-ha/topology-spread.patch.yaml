@@ -1,0 +1,23 @@
+# Spread replicas across nodes and zones; ScheduleAnyway keeps single-node
+# and single-zone clusters schedulable (soft constraint).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reference-app
+  namespace: apps
+spec:
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: reference-app
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: reference-app
