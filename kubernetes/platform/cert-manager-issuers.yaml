@@ -1,0 +1,72 @@
+# cert-manager ClusterIssuers (requires cert-manager >= 1.14 installed).
+# Resolves the `cert-manager.io/cluster-issuer: letsencrypt-prod` annotation
+# used by kubernetes/base/ingress.yaml.
+#   - letsencrypt-staging: use first; untrusted certs, generous rate limits.
+#   - letsencrypt-prod:    trusted certs; strict rate limits.
+#   - internal-ca:         self-signed root for dev/kind and internal mTLS.
+# CUSTOMIZE: spec.acme.email, ingressClassName (solver), internal CA subject.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: platform-team@example.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: platform-team@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+---
+# Bootstrap issuer: only used to sign the internal root CA below.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: selfsigned-bootstrap
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-root-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: InfraStack Internal Root CA
+  secretName: internal-root-ca
+  duration: 87600h      # 10y root; rotate by re-issuing and re-distributing trust
+  renewBefore: 720h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    name: selfsigned-bootstrap
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca
+spec:
+  ca:
+    secretName: internal-root-ca
