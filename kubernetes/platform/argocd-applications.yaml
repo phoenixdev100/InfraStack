@@ -1,0 +1,91 @@
+# Argo CD GitOps for the three Kustomize overlays (requires Argo CD >= 2.10).
+# Dev/staging auto-sync with self-heal; production syncs only on manual
+# approval (no automated block) so promotion stays a deliberate step.
+# CUSTOMIZE: repoURL, targetRevision, destination server.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: infrastack
+  namespace: argocd
+spec:
+  description: InfraStack reference workloads
+  sourceRepos:
+    - https://github.com/phoenixdev100/InfraStack.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: apps
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reference-app-development
+  namespace: argocd
+spec:
+  project: infrastack
+  source:
+    repoURL: https://github.com/phoenixdev100/InfraStack.git
+    targetRevision: main
+    path: kubernetes/kustomize/development
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apps
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - PrunePropagationPolicy=foreground
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reference-app-staging
+  namespace: argocd
+spec:
+  project: infrastack
+  source:
+    repoURL: https://github.com/phoenixdev100/InfraStack.git
+    targetRevision: main
+    path: kubernetes/kustomize/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apps
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reference-app-production
+  namespace: argocd
+spec:
+  project: infrastack
+  source:
+    repoURL: https://github.com/phoenixdev100/InfraStack.git
+    targetRevision: v1.0.0
+    path: kubernetes/kustomize/production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: apps
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=false
+    retry:
+      limit: 3
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
