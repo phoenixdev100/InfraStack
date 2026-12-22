@@ -1,0 +1,57 @@
+# Velero cluster backups (requires Velero >= 1.14 with the AWS/S3 plugin).
+# Targets any S3-compatible store, e.g. the Garage S3 stack in
+# stacks/object-storage-stack/. Credentials live in the `velero-s3-credentials`
+# Secret created at install time - never in this file.
+# CUSTOMIZE: bucket, region, s3Url, schedules, TTLs, included namespaces.
+apiVersion: velero.io/v1
+kind: BackupStorageLocation
+metadata:
+  name: default
+  namespace: velero
+spec:
+  provider: aws
+  default: true
+  objectStorage:
+    bucket: velero-backups
+    prefix: CHANGE_ME-cluster-name
+  credential:
+    name: velero-s3-credentials
+    key: cloud
+  config:
+    region: us-east-1
+    s3ForcePathStyle: "true"
+    s3Url: https://s3.example.internal
+---
+# Daily: namespaced resources + file-system backup of PV data (Kopia).
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: apps-daily
+  namespace: velero
+spec:
+  schedule: "0 3 * * *"
+  useOwnerReferencesInBackup: false
+  template:
+    includedNamespaces: [apps]
+    storageLocation: default
+    defaultVolumesToFsBackup: true
+    snapshotVolumes: false
+    ttl: 168h0m0s       # 7 days
+---
+# Weekly: whole cluster (incl. cluster-scoped resources), kept 30 days.
+apiVersion: velero.io/v1
+kind: Schedule
+metadata:
+  name: cluster-weekly
+  namespace: velero
+spec:
+  schedule: "30 3 * * 0"
+  useOwnerReferencesInBackup: false
+  template:
+    includedNamespaces: ["*"]
+    excludedNamespaces: [kube-system, kube-node-lease, kube-public]
+    includeClusterResources: true
+    storageLocation: default
+    defaultVolumesToFsBackup: true
+    snapshotVolumes: false
+    ttl: 720h0m0s       # 30 days
