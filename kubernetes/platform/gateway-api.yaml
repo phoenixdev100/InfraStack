@@ -1,0 +1,77 @@
+# Gateway API (v1) alternative to kubernetes/base/ingress.yaml. Use ONE of
+# Ingress or Gateway for a given host, not both.
+# Prerequisites: Gateway API CRDs >= v1.1 + a conformant controller (e.g.
+# Envoy Gateway, Istio, Cilium, NGINX Gateway Fabric) providing a GatewayClass.
+# CUSTOMIZE: gatewayClassName, hostname, TLS secret.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: apps
+spec:
+  gatewayClassName: CHANGE_ME-gateway-class
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: app.example.com
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: app.example.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: reference-app-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+# Plain HTTP only redirects; it never reaches the application.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: reference-app-http-redirect
+  namespace: apps
+spec:
+  parentRefs:
+    - name: public
+      sectionName: http
+  hostnames: ["app.example.com"]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: reference-app
+  namespace: apps
+spec:
+  parentRefs:
+    - name: public
+      sectionName: https
+  hostnames: ["app.example.com"]
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: ResponseHeaderModifier
+          responseHeaderModifier:
+            set:
+              - name: Strict-Transport-Security
+                value: max-age=63072000; includeSubDomains
+      backendRefs:
+        - name: reference-app
+          port: 80
+      timeouts:
+        request: 30s
