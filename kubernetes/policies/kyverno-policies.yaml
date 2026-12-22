@@ -1,0 +1,73 @@
+# Kyverno policies mirroring the repository's CI policy engine.
+# Apply with:  kubectl apply -f policies/
+# These provide admission-time defence in depth; CI remains the gate.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-non-root
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: run-as-non-root
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: "Pods must set runAsNonRoot and not run as UID 0"
+        pattern:
+          spec:
+            =(securityContext):
+              runAsNonRoot: "true"
+            containers:
+              - securityContext:
+                  =(runAsNonRoot): "true"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-probes-and-resources
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: deployment-requirements
+      match:
+        any:
+          - resources:
+              kinds: [Deployment, StatefulSet, DaemonSet]
+      validate:
+        message: "Long-running workloads need probes, requests and memory limits"
+        pattern:
+          spec:
+            template:
+              spec:
+                containers:
+                  - resources:
+                      requests:
+                        memory: "?*"
+                        cpu: "?*"
+                      limits:
+                        memory: "?*"
+                  - readinessProbe: "?*"
+                    livenessProbe: "?*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-images
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: no-latest-tag
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: "Container images must be pinned to an explicit tag or digest"
+        pattern:
+          spec:
+            containers:
+              - image: "!:(latest)"
+            =(initContainers):
+              - image: "!:(latest)"

@@ -1,0 +1,37 @@
+# Verify keyless cosign signatures produced by .github/workflows/release.yml
+# before images run (requires Kyverno >= 1.12).
+# Ships in Audit mode: switch validationFailureAction to Enforce once every
+# image in scope is signed, otherwise unsigned pods are reported, not blocked.
+# CUSTOMIZE: imageReferences, subject (your org/repo), issuer.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signatures
+  annotations:
+    policies.kyverno.io/title: Verify image signatures (cosign keyless)
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Audit
+  webhookTimeoutSeconds: 30
+  background: false
+  rules:
+    - name: verify-cosign-keyless
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [apps]
+      verifyImages:
+        - imageReferences:
+            - "registry.example.com/pib/*"
+          mutateDigest: true
+          verifyDigest: true
+          required: true
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/phoenixdev100/InfraStack/.github/workflows/release.yml@refs/tags/*"
+                    issuer: "https://token.actions.githubusercontent.com"
+                    rekor:
+                      url: https://rekor.sigstore.dev
