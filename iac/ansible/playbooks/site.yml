@@ -1,0 +1,16 @@
+---
+# Entry point: dispatch to OS-specific hardening plays.
+- name: Linux baseline
+  hosts: linux
+  gather_facts: true
+  roles:
+    - common
+    - docker_ce
+  tags: [linux, baseline]
+
+- name: Windows baseline
+  hosts: windows
+  gather_facts: true
+  roles:
+    - windows_base
+  tags: [windows, baseline]
