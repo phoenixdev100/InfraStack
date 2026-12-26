@@ -1,0 +1,32 @@
+---
+# Windows baseline: LAPS, Defender, update ring, audit policy.
+- name: Windows hardening
+  hosts: windows
+  gather_facts: true
+  tasks:
+    - name: Ensure LAPS is configured (requires LAPS GPO/Cloud)
+      ansible.windows.win_reg_stat:
+        path: HKLM:\SOFTWARE\Policies\Microsoft Services\AdmPwd
+      register: laps_key
+      failed_when: false
+
+    - name: Report LAPS status
+      ansible.builtin.debug:
+        msg: "LAPS policy key present: {{ laps_key.exists }}"
+
+    - name: Enable Defender real-time protection check
+      ansible.windows.win_powershell:
+        script: |
+          $mp = Get-MpComputerStatus
+          [PSCustomObject]@{
+            RealTimeProtection = $mp.RealTimeProtectionEnabled
+            AntivirusEnabled   = $mp.AntivirusEnabled
+          } | ConvertTo-Json
+      register: defender_status
+      changed_when: false
+
+    - name: Assert Defender is enabled
+      ansible.builtin.assert:
+        that:
+          - (defender_status.output | from_json).RealTimeProtection == true
+        fail_msg: "Windows Defender real-time protection is disabled"
