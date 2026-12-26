@@ -1,0 +1,8 @@
+---
+pib_domain: example.com
+pib_timezone: Etc/UTC
+pib_ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+  - 2.pool.ntp.org
+pib_admin_ssh_pubkeys: []   # REQUIRED: add operator public keys before apply
