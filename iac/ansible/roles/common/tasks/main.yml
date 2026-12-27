@@ -1,0 +1,82 @@
+---
+# Common Linux baseline: timezone, packages, deploy user, SSH hardening.
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Install baseline packages
+  ansible.builtin.apt:
+    name: "{{ common_packages_minimal }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Create deploy user
+  ansible.builtin.user:
+    name: "{{ common_deploy_user }}"
+    groups: [sudo]
+    shell: /bin/bash
+    state: present
+    create_home: true
+  when: common_create_deploy_user | bool
+
+- name: Authorize deploy SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ common_deploy_user }}"
+    key: "{{ item }}"
+    state: present
+  loop: "{{ pib_admin_ssh_pubkeys }}"
+  when: pib_admin_ssh_pubkeys | length > 0
+
+# Passwordless sudo is OPT-IN (common_deploy_sudo_nopasswd). Default keeps
+# the deploy user in the sudo group -> standard passworded sudo (least
+# privilege). Enable NOPASSWD only for dedicated automation accounts and
+# document the risk: any process running as that user gets root.
+- name: Deploy unrestricted passwordless sudo (opt-in only)
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/90-{{ common_deploy_user }}"
+    content: "{{ common_deploy_user }} ALL=(ALL) NOPASSWD:ALL\n"
+    mode: "0440"
+    validate: "visudo -cf %s"
+  when: common_deploy_sudo_nopasswd | bool
+
+- name: Ensure no passwordless sudo file when not opted in
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/90-{{ common_deploy_user }}"
+    state: absent
+  when: not (common_deploy_sudo_nopasswd | bool)
+
+- name: Deploy SSH hardening drop-in
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/90-pib-hardening.conf
+    content: |
+      Port {{ common_ssh_port }}
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      X11Forwarding no
+      MaxAuthTries 3
+      LoginGraceTime 30
+      AllowUsers {{ common_deploy_user }}
+    mode: "0644"
+    validate: "sshd -t -f %s"
+  notify: Restart sshd
+
+- name: Enable UFW with default-deny inbound
+  community.general.ufw:
+    direction: incoming
+    policy: deny
+    state: enabled
+
+- name: Allow inbound TCP (SSH + common_firewall_allowed_tcp_ports)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+    direction: incoming
+  loop: "{{ [common_ssh_port] + common_firewall_allowed_tcp_ports }}"
+
+- name: Security services (fail2ban, automatic updates, auditd)
+  ansible.builtin.import_tasks: security.yml
+  tags: [security]
