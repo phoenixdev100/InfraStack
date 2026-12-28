@@ -1,0 +1,124 @@
+---
+# fail2ban, automatic security updates and auditd for Debian/Ubuntu and
+# RHEL-family hosts. Native configs come from {{ common_linux_config_dir }}.
+- name: Install fail2ban (Debian family)
+  ansible.builtin.apt:
+    name: [fail2ban, python3-systemd, nftables]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: common_fail2ban_enabled | bool and ansible_facts['os_family'] == 'Debian'
+  tags: [fail2ban]
+
+- name: Install EPEL (RHEL family; fail2ban is not in the base repos)
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+  when: common_fail2ban_enabled | bool and ansible_facts['os_family'] == 'RedHat'
+  tags: [fail2ban]
+
+- name: Install fail2ban (RHEL family)
+  ansible.builtin.dnf:
+    name: [fail2ban-server, nftables]
+    state: present
+  when: common_fail2ban_enabled | bool and ansible_facts['os_family'] == 'RedHat'
+  tags: [fail2ban]
+
+- name: Deploy fail2ban baseline jail.local
+  ansible.builtin.copy:
+    src: "{{ common_linux_config_dir }}/fail2ban/jail.local"
+    dest: /etc/fail2ban/jail.local
+    owner: root
+    group: root
+    mode: "0644"
+  when: common_fail2ban_enabled | bool
+  notify: Restart fail2ban
+  tags: [fail2ban]
+
+- name: Deploy host-specific fail2ban overrides
+  ansible.builtin.template:
+    src: fail2ban-local.conf.j2
+    dest: /etc/fail2ban/jail.d/90-local.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: common_fail2ban_enabled | bool
+  notify: Restart fail2ban
+  tags: [fail2ban]
+
+- name: Validate fail2ban configuration
+  ansible.builtin.command: fail2ban-client -t
+  changed_when: false
+  when: common_fail2ban_enabled | bool
+  tags: [fail2ban]
+
+- name: Enable fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    state: started
+  when: common_fail2ban_enabled | bool and common_manage_services | bool
+  tags: [fail2ban]
+
+- name: Install unattended-upgrades (Debian family)
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+  when: common_auto_updates_enabled | bool and ansible_facts['os_family'] == 'Debian'
+  tags: [updates]
+
+- name: Configure unattended-upgrades (Debian family)
+  ansible.builtin.copy:
+    src: "{{ common_linux_config_dir }}/updates/{{ item }}"
+    dest: "/etc/apt/apt.conf.d/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [20auto-upgrades, 52pib-unattended-upgrades]
+  when: common_auto_updates_enabled | bool and ansible_facts['os_family'] == 'Debian'
+  tags: [updates]
+
+- name: Install dnf-automatic (RHEL family)
+  ansible.builtin.dnf:
+    name: dnf-automatic
+    state: present
+  when: common_auto_updates_enabled | bool and ansible_facts['os_family'] == 'RedHat'
+  tags: [updates]
+
+- name: Configure dnf-automatic (RHEL family)
+  ansible.builtin.copy:
+    src: "{{ common_linux_config_dir }}/updates/automatic.conf"
+    dest: /etc/dnf/automatic.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: common_auto_updates_enabled | bool and ansible_facts['os_family'] == 'RedHat'
+  tags: [updates]
+
+- name: Enable dnf-automatic timer (RHEL family)
+  ansible.builtin.systemd:
+    name: dnf-automatic.timer
+    enabled: true
+    state: started
+  when: >-
+    common_auto_updates_enabled | bool and common_manage_services | bool
+    and ansible_facts['os_family'] == 'RedHat'
+  tags: [updates]
+
+- name: Install auditd
+  ansible.builtin.package:
+    name: "{{ 'auditd' if ansible_facts['os_family'] == 'Debian' else 'audit' }}"
+    state: present
+  when: common_auditd_enabled | bool
+  tags: [auditd]
+
+- name: Deploy auditd baseline rules
+  ansible.builtin.copy:
+    src: "{{ common_linux_config_dir }}/audit/99-pib-baseline.rules"
+    dest: /etc/audit/rules.d/99-pib-baseline.rules
+    owner: root
+    group: root
+    mode: "0640"
+  when: common_auditd_enabled | bool
+  notify: Load audit rules
+  tags: [auditd]
