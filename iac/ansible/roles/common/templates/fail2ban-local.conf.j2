@@ -1,0 +1,6 @@
+# Managed by Ansible (role: common). Host-specific fail2ban overrides.
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1{% for cidr in common_fail2ban_ignoreip %} {{ cidr }}{% endfor %}
+
+[sshd]
+port = {{ common_ssh_port }}

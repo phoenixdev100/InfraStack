@@ -1,0 +1,5 @@
+---
+# Consumed by roles/common (defaults/main.yml maps these onto common_*).
+pib_ssh_port: 22
+pib_fail2ban_enabled: true
+pib_unattended_upgrades: true
