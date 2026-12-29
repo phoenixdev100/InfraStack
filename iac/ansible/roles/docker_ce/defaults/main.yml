@@ -1,0 +1,23 @@
+---
+# Legacy names (docker_edition, docker_users, docker_daemon_options) are still
+# honoured; new code should set the docker_ce_* variables.
+docker_ce_edition: "{{ docker_edition | default('ce') }}"
+docker_ce_users: "{{ docker_users | default([common_deploy_user | default('deploy')]) }}"
+
+# Rendered verbatim to /etc/docker/daemon.json. Override keys by setting
+# docker_ce_daemon_options (merged over these defaults).
+docker_ce_daemon_defaults:
+  log-driver: json-file
+  log-opts:
+    max-size: 10m
+    max-file: "3"
+  live-restore: true
+  userland-proxy: false
+  icc: false
+  no-new-privileges: true
+  default-ulimits:
+    nofile:
+      Name: nofile
+      Hard: 65535
+      Soft: 32768
+docker_ce_daemon_options: "{{ docker_ce_daemon_defaults | combine(docker_daemon_options | default({}), recursive=true) }}"
