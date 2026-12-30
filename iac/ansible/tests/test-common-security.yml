@@ -1,0 +1,16 @@
+---
+# Exercises roles/common tasks/security.yml (fail2ban, automatic updates,
+# auditd config) inside disposable containers. Run via run-container-tests.sh.
+- name: Common role security services (container test)
+  hosts: test_containers
+  gather_facts: true
+  vars:
+    common_manage_services: false        # containers have no systemd
+    common_auditd_enabled: true
+    common_fail2ban_ignoreip: [198.51.100.0/24]
+    common_ssh_port: 2222
+  tasks:
+    - name: Run the role's security tasks only
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: security.yml
