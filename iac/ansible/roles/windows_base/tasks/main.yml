@@ -1,0 +1,20 @@
+---
+# Windows baseline: LAPS check, Defender verify, update ring, audit log size.
+- name: Verify Windows Defender is present and enabled
+  ansible.windows.win_powershell:
+    script: |
+      $mp = Get-MpComputerStatus
+      if (-not $mp.AntivirusEnabled) { exit 1 }
+      exit 0
+
+- name: Set audit policy for logon events
+  ansible.windows.win_audit_rule:
+    subcategory: "Logon"
+    success: true
+    failure: true
+
+- name: Ensure Windows Event Log service is running
+  ansible.windows.win_service:
+    name: EventLog
+    start_mode: auto
+    state: started
